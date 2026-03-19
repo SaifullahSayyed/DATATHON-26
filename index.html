@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>DATATHON 2026 — Anti-Gravity 3D Experience</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+<style>
+:root{--a:#c8ff00;--i:#5c4ee8;--w:#ffffff;--bg:#020305;--m:#cbd5e1;--a2:#4af7c4;--a3:#ff6b6b;}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--w);font-family:"Outfit",sans-serif;overflow-x:hidden;cursor:none;}
+::selection{background:var(--i);color:#fff;}
+::-webkit-scrollbar{width:3px;}::-webkit-scrollbar-track{background:var(--bg);}::-webkit-scrollbar-thumb{background:var(--i);border-radius:2px;}
+/* CURSOR */
+#cx{position:fixed;width:10px;height:10px;background:var(--a);border-radius:50%;pointer-events:none;z-index:9999;transform:translate(-50%,-50%);mix-blend-mode:difference;}
+#cr{position:fixed;width:36px;height:36px;border:1.5px solid rgba(200,255,0,.5);border-radius:50%;pointer-events:none;z-index:9998;transform:translate(-50%,-50%);transition:width .2s,height .2s,border-color .2s;}
+body.hov #cr{width:52px;height:52px;border-color:rgba(92,78,232,.9);}
+body.clk #cx{transform:translate(-50%,-50%) scale(.35);}
+/* z-index STACK: canvas:0, content:100, overlays:200, hud:300, topbar:400, cursor:9999 */
+#three-canvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none;}
+/* PROGRESS */
+#rp{position:fixed;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--i),var(--a),var(--a2));transform-origin:left;transform:scaleX(0);z-index:500;box-shadow:0 0 12px var(--a);}
+/* VIGNETTE & SCANLINES — BELOW content panels */
+#vig{position:fixed;inset:0;z-index:50;pointer-events:none;background:radial-gradient(ellipse at center,transparent 30%,rgba(0,0,0,.75) 100%);}
+#scl{position:fixed;inset:0;z-index:51;pointer-events:none;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.04) 2px,rgba(0,0,0,.04) 4px);opacity:.5;}
+/* LOADER */
+#loader{position:fixed;inset:0;z-index:9000;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;transition:opacity 1.2s .1s,visibility 1.2s .1s;}
+#loader.gone{opacity:0;visibility:hidden;pointer-events:none;}
+.ld-title{font-size:11px;font-family:"DM Mono",monospace;color:var(--a);letter-spacing:5px;text-transform:uppercase;}
+.ld-num{font-size:64px;font-weight:800;color:var(--a);font-family:"DM Mono",monospace;line-height:1;text-shadow:0 0 40px rgba(200,255,0,.5);}
+.ld-track{width:280px;height:1px;background:rgba(255,255,255,.07);overflow:hidden;}
+.ld-fill{height:100%;width:0;background:var(--a);box-shadow:0 0 12px var(--a);transition:width .05s linear;}
+.ld-msg{font-family:"DM Mono",monospace;font-size:9px;color:var(--m);letter-spacing:2px;text-transform:uppercase;}
+/* TOPBAR */
+.topbar{position:fixed;top:0;left:0;right:0;z-index:400;padding:18px 32px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;background:linear-gradient(180deg,rgba(2,3,5,.96) 0%,transparent 100%);}
+.tb-logo{font-size:11px;font-weight:800;color:var(--a);letter-spacing:4px;text-transform:uppercase;font-family:"DM Mono",monospace;text-shadow:0 0 20px rgba(200,255,0,.4);}
+.tb-r{font-family:"DM Mono",monospace;font-size:9px;color:var(--m);letter-spacing:2px;display:flex;align-items:center;gap:8px;}
+.sdot{width:5px;height:5px;border-radius:50%;background:var(--a);animation:pulse 2s infinite;box-shadow:0 0 6px var(--a);}
+/* HUD */
+.hud{position:fixed;z-index:300;font-family:"DM Mono",monospace;font-size:9px;color:rgba(255,255,255,.45);letter-spacing:1.5px;pointer-events:none;line-height:1.9;text-transform:uppercase;text-shadow:0 0 10px rgba(0,0,0,.5);}
+.hud.tl{top:64px;left:24px;}.hud.tr{top:64px;right:24px;text-align:right;}
+.hud.bl{bottom:56px;left:24px;}.hud.br{bottom:56px;right:24px;text-align:right;}
+/* CONTROLS */
+.ctrl{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:300;display:flex;gap:14px;align-items:center;font-family:"DM Mono",monospace;font-size:9px;color:rgba(255,255,255,.18);letter-spacing:1px;pointer-events:none;}
+.key{border:1px solid rgba(255,255,255,.14);border-radius:3px;padding:2px 7px;font-size:9px;color:rgba(255,255,255,.28);}
+/* CONTENT — z-index 100 (above vignette:50, below topbar:400) */
+.cs{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(880px,94vw);z-index:100;opacity:0;pointer-events:none;will-change:opacity,transform;transition:none;}
+/* GLASS PANEL */
+.gp{background:rgba(8,10,24,.85);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border:1px solid rgba(255,255,255,.08);border-top:1px solid rgba(255,255,255,.18);border-radius:24px;padding:48px 56px;position:relative;overflow:hidden;box-shadow:0 0 100px rgba(0,0,0,.8),inset 0 1px 1px rgba(255,255,255,.05);}
+.gp::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at top left,rgba(92,78,232,.1) 0%,transparent 70%);pointer-events:none;}
+.gp::after{content:"";position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--i) 20%,var(--a) 80%,transparent);opacity:.6;}
+/* HERO */
+.hero-gp{background:transparent;backdrop-filter:none;border:none;box-shadow:none;text-align:center;padding:40px;}
+.hero-gp::before,.hero-gp::after{display:none;}
+.eyebrow{font-family:"DM Mono",monospace;font-size:10px;color:var(--m);letter-spacing:5px;text-transform:uppercase;margin-bottom:22px;}
+.badge{display:inline-flex;align-items:center;gap:8px;background:rgba(200,255,0,.07);border:1px solid rgba(200,255,0,.22);color:var(--a);font-family:"DM Mono",monospace;font-size:10px;padding:6px 20px;border-radius:30px;letter-spacing:2px;text-transform:uppercase;margin-bottom:34px;}
+.htitle{font-size:clamp(54px,8.5vw,132px);font-weight:800;line-height:.88;letter-spacing:-2px;background:linear-gradient(135deg,#f0eee4 0%,#c8ff00 45%,#5c4ee8 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;width:max-content;max-width:98vw;margin:0 auto;overflow:visible;text-shadow:0 0 80px rgba(92,78,232,.1);}
+.hsub{font-family:"DM Mono",monospace;font-size:12px;color:var(--m);letter-spacing:5px;text-transform:uppercase;margin-top:26px;}
+.hscroll{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:46px;color:rgba(255,255,255,.18);font-family:"DM Mono",monospace;font-size:9px;letter-spacing:3px;}
+.hscroll-line{width:1px;height:50px;background:linear-gradient(180deg,transparent,var(--a));animation:scrollBob 2s ease-in-out infinite;}
+/* CARD INTERNALS */
+.ch{display:flex;align-items:center;gap:14px;margin-bottom:20px;}
+.cn{font-family:"DM Mono",monospace;font-size:10px;color:var(--m);background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);padding:4px 12px;border-radius:5px;letter-spacing:2px;}
+.ct{font-family:"DM Mono",monospace;font-size:10px;padding:4px 14px;border-radius:20px;letter-spacing:1px;font-weight:600;}
+.to,.tcl{background:rgba(74,247,196,.08);color:var(--a2);border:1px solid rgba(74,247,196,.22);}
+.td{background:rgba(92,78,232,.1);color:#a89fff;border:1px solid rgba(92,78,232,.25);}
+.ta{background:rgba(200,255,0,.08);color:var(--a);border:1px solid rgba(200,255,0,.22);}
+.tc{background:rgba(255,107,107,.08);color:var(--a3);border:1px solid rgba(255,107,107,.22);}
+.ctitle{font-size:28px;font-weight:800;letter-spacing:-.7px;line-height:1.1;margin-bottom:20px;background:linear-gradient(135deg,#fff,#c8ff00);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.div{height:1px;background:linear-gradient(90deg,rgba(92,78,232,.5),rgba(200,255,0,.3),transparent);margin:16px 0;}
+.st{font-size:17px;line-height:1.75;color:rgba(255,255,255,.88);margin-bottom:16px;font-weight:400;}
+.st strong{color:var(--a);font-style:italic;}
+.st em{color:var(--a3);font-style:normal;font-weight:600;}
+.tip{display:flex;gap:12px;background:rgba(200,255,0,.03);border:1px solid rgba(200,255,0,.1);border-radius:10px;padding:14px 16px;margin-top:14px;}
+.ti{font-size:14px;flex-shrink:0;}
+.tt{font-size:13px;color:rgba(255,255,255,.8);line-height:1.7;font-family:"DM Mono",monospace;}
+.tt strong{color:var(--a);}
+.sg{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:14px;margin:18px 0;}
+.sb{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:22px 16px;text-align:center;transition:transform .4s cubic-bezier(.34,1.56,.64,1),border-color .3s;}
+.sb:hover{transform:translateY(-5px);border-color:rgba(200,255,0,.25);}
+.sn{font-family:"DM Mono",monospace;font-size:20px;font-weight:700;color:var(--a);display:block;margin-bottom:4px;text-shadow:0 0 16px rgba(200,255,0,.25);}
+.sl{font-size:10px;color:var(--m);letter-spacing:1.5px;text-transform:uppercase;font-weight:500;}
+.tl{position:relative;padding-left:24px;margin:18px 0;}
+.tl::before{content:"";position:absolute;left:7px;top:0;bottom:0;width:1px;background:linear-gradient(180deg,var(--i),var(--a),transparent);}
+.ti-i{position:relative;margin-bottom:18px;padding-left:18px;}
+.ti-i::before{content:"";position:absolute;left:-17px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--a);border:2px solid var(--bg);box-shadow:0 0 10px rgba(200,255,0,.5);}
+.tn{font-size:13px;font-weight:700;margin-bottom:3px;}
+.tdesc{font-size:12px;color:rgba(255,255,255,.8);line-height:1.6;}
+.stier{margin-bottom:18px;}
+.slbl{font-family:"DM Mono",monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--m);margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.05);}
+.chips{display:flex;flex-wrap:wrap;gap:7px;}
+.chip{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:7px;padding:5px 12px;font-size:11px;font-weight:600;display:flex;align-items:center;gap:6px;transition:all .3s;}
+.chip:hover{border-color:rgba(200,255,0,.3);transform:translateY(-2px);}
+.dp{width:5px;height:5px;border-radius:50%;}
+.dr{background:var(--a3);}.do{background:#ff9d4d;}.dy{background:#ffd447;}.dg{background:var(--a2);}.dv{background:#a89fff;}
+.obj{background:rgba(255,107,107,.04);border:1px solid rgba(255,107,107,.16);border-radius:12px;padding:18px 22px;margin-bottom:13px;transition:transform .3s,border-color .3s;}
+.obj:hover{transform:translateX(5px);border-color:rgba(255,107,107,.3);}
+.oq{font-size:11px;font-weight:700;color:var(--a3);font-family:"DM Mono",monospace;margin-bottom:9px;letter-spacing:.3px;}
+.oa{font-size:15px;line-height:1.82;color:rgba(255,255,255,.9);}
+.oa strong{color:var(--a2);font-style:italic;}
+.cta{text-align:center;padding:16px 0;}
+.cta-t{font-size:clamp(26px,3.5vw,44px);font-weight:800;letter-spacing:-1.2px;background:linear-gradient(135deg,var(--w),var(--a));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;line-height:1.1;margin-bottom:16px;}
+.mbtn{display:inline-flex;align-items:center;gap:10px;background:var(--a);color:var(--bg);font-family:"Syne",sans-serif;font-size:14px;font-weight:800;padding:14px 36px;border-radius:60px;border:none;cursor:none;letter-spacing:.5px;box-shadow:0 0 50px rgba(200,255,0,.35),0 20px 50px rgba(0,0,0,.5);will-change:transform;transition:box-shadow .3s;}
+.mbtn:hover{box-shadow:0 0 70px rgba(200,255,0,.55),0 20px 50px rgba(0,0,0,.5);}
+.wk{background:rgba(200,255,0,.04);border:1px solid rgba(200,255,0,.13);border-radius:14px;padding:22px 26px;margin-top:18px;}
+.wk-t{font-family:"DM Mono",monospace;font-size:10px;color:var(--a);letter-spacing:2px;text-transform:uppercase;margin-bottom:12px;}
+.chk{list-style:none;}.chk li{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px;color:rgba(255,255,255,.85);line-height:1.5;}
+.chk li::before{content:"→";color:var(--a);font-weight:700;flex-shrink:0;}
+/* SHOCKWAVE */
+.sw{position:fixed;width:0;height:0;border-radius:50%;pointer-events:none;z-index:9990;transform:translate(-50%,-50%);animation:swR .9s ease-out forwards;}
+@keyframes swR{0%{width:0;height:0;border:2px solid rgba(200,255,0,.9);opacity:1}100%{width:800px;height:800px;border:1px solid rgba(200,255,0,0);opacity:0}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.2}}
+@keyframes scrollBob{0%,100%{transform:translateY(0)}50%{transform:translateY(10px)}}
+@media(max-width:768px){.gp{padding:24px 20px;}.ctitle{font-size:20px;}.ctrl{display:none;}.cs{width:95vw;}}
+</style>
+</head>
+<body>
+<canvas id="three-canvas"></canvas>
+<div id="cx"></div><div id="cr"></div>
+<div id="rp"></div>
+<div id="vig"></div>
+<div id="scl"></div>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="ld-title">Initializing Scene</div>
+  <div class="ld-num" id="ld-num">0</div>
+  <div class="ld-track"><div class="ld-fill" id="ld-fill"></div></div>
+  <div class="ld-msg" id="ld-msg">Building 3D environment...</div>
+</div>
+
+<header class="topbar">
+  <div class="tb-logo">DATATHON 2026</div>
+  <div class="tb-r"><span class="sdot"></span>Stats-O-Locked · VIT Bhopal</div>
+</header>
+
+<div class="hud tl">VIT / BHOPAL<br>23.2599° N 77.4126° E<br>MARCH 2026</div>
+<div class="hud tr">DATATHON-26<br>SESSION ACTIVE<br>CLEARANCE: FULL</div>
+<div class="hud bl">STATION <span id="hbl-st">0</span>/9<br>CAM Z: <span id="hbl-z">0.0</span></div>
+
+<div class="ctrl"><span class="key">SCROLL</span> or <span class="key">↑</span><span class="key">↓</span> — walk the gallery</div>
+<div style="position:fixed;right:26px;bottom:22px;z-index:300;font-family:'DM Mono',monospace;font-size:10px;color:rgba(255,255,255,.18);letter-spacing:2px;">Station <span id="secdisp" style="color:var(--a);">0</span> / 9</div>
+
+<!-- S0: HERO -->
+<div class="cs" id="cs0">
+  <div class="gp hero-gp">
+    <div class="eyebrow" style="color:var(--a);font-weight:700;letter-spacing:6px;margin-bottom:12px;">VIT BHOPAL UNIVERSITY</div>
+    <div class="htitle" id="htitle">DATATHON<br>2026</div>
+    <div class="hsub">India's Premier Data &amp; AI Hackathon</div>
+    <div style="display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:36px;">
+      <div style="background:rgba(200,255,0,.08);border:1px solid rgba(200,255,0,.3);border-radius:40px;padding:10px 26px;font-family:'DM Mono',monospace;font-size:13px;color:#c8ff00;letter-spacing:1px;">₹4,00,000 Prize Pool</div>
+      <div style="background:rgba(92,78,232,.1);border:1px solid rgba(92,78,232,.35);border-radius:40px;padding:10px 26px;font-family:'DM Mono',monospace;font-size:13px;color:#a89fff;letter-spacing:1px;">500–800 Participants</div>
+      <div style="background:rgba(74,247,196,.07);border:1px solid rgba(74,247,196,.28);border-radius:40px;padding:10px 26px;font-family:'DM Mono',monospace;font-size:13px;color:#4af7c4;letter-spacing:1px;">VIT Bhopal 2026</div>
+    </div>
+    <div style="margin-top:28px;font-family:'DM Mono',monospace;font-size:10px;color:#2a3050;letter-spacing:3px;text-transform:uppercase;">Stats-O-Locked &nbsp;·&nbsp; VIT Bhopal University</div>
+    <div class="hscroll"><div class="hscroll-line"></div>Scroll to enter the gallery</div>
+  </div>
+</div>
+
+<!-- S1: EVENT SNAPSHOT -->
+<div class="cs" id="cs1">
+  <div class="gp">
+    <div class="ch"><span class="cn">01</span><span class="ct to">EVENT SNAPSHOT</span></div>
+    <div class="ctitle">Hybrid Format — Mostly Online</div>
+    <div class="div"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0;">
+      <div style="background:rgba(74,247,196,.05);border:1px solid rgba(74,247,196,.2);border-radius:14px;padding:20px 22px;">
+        <div style="font-family:'DM Mono',monospace;font-size:10px;color:#4af7c4;letter-spacing:3px;text-transform:uppercase;margin-bottom:12px;">🌐 Online</div>
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Phases 1–3</div>
+        <div style="font-size:11px;color:var(--m);line-height:1.7;font-family:'DM Mono',monospace;">No venue cost.<br>No logistics.</div>
+      </div>
+      <div style="background:rgba(92,78,232,.08);border:1px solid rgba(92,78,232,.3);border-radius:14px;padding:20px 22px;">
+        <div style="font-family:'DM Mono',monospace;font-size:10px;color:#a89fff;letter-spacing:3px;text-transform:uppercase;margin-bottom:12px;">🏛 Offline</div>
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Phase 4 — Grand Finale</div>
+        <div style="font-size:11px;color:var(--m);line-height:1.7;font-family:'DM Mono',monospace;">Top 10 teams only.<br>Maximum 60 people on campus.</div>
+      </div>
+    </div>
+    <div class="sg" style="grid-template-columns:repeat(4,1fr);margin-top:20px;">
+      <div class="sb"><span class="sn">60</span><span class="sl">Max Offline</span></div>
+      <div class="sb"><span class="sn">8 Wks</span><span class="sl">Duration</span></div>
+      <div class="sb"><span class="sn">₹200</span><span class="sl">Per Person</span></div>
+      <div class="sb"><span class="sn">4</span><span class="sl">Tracks</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- S2: THE 5 PHASES -->
+<div class="cs" id="cs2">
+  <div class="gp">
+    <div class="ch"><span class="cn">02</span><span class="ct td">HOW IT WORKS</span></div>
+    <div class="ctitle">The Elimination Funnel — 5 Phases</div>
+    <div class="div"></div>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px;">
+      <div style="display:flex;align-items:center;gap:14px;background:rgba(200,255,0,.04);border:1px solid rgba(200,255,0,.15);border-radius:12px;padding:14px 18px;">
+        <div style="font-family:'DM Mono',monospace;font-size:10px;color:#c8ff00;letter-spacing:1px;min-width:62px;">Ph 1A</div>
+        <div style="flex:1;"><div style="font-size:13px;font-weight:700;margin-bottom:2px;">Free MCQ Qualifier &mdash; Week 1</div><div style="font-size:11px;color:var(--m);font-family:'DM Mono',monospace;">Open to all India. Zero cost.</div></div>
+        <div style="font-family:'DM Mono',monospace;font-size:11px;color:#c8ff00;white-space:nowrap;">All India &darr;</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;background:rgba(200,255,0,.03);border:1px solid rgba(200,255,0,.09);border-radius:12px;padding:14px 18px;">
+        <div style="font-family:'DM Mono',monospace;font-size:10px;color:#c8ff00;letter-spacing:1px;min-width:62px;">Ph 1B</div>
+        <div style="flex:1;"><div style="font-size:13px;font-weight:700;margin-bottom:2px;">Idea Submission &mdash; Week 2&ndash;3</div><div style="font-size:11px;color:var(--m);font-family:'DM Mono',monospace;">Paid teams. Expert panel shortlist.</div></div>
+        <div style="font-family:'DM Mono',monospace;font-size:11px;color:#c8ff00;white-space:nowrap;">Qualified &darr;</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;background:rgba(74,247,196,.03);border:1px solid rgba(74,247,196,.12);border-radius:12px;padding:14px 18px;">
+        <div style="font-family:'DM Mono',monospace;font-size:10px;color:#4af7c4;letter-spacing:1px;min-width:62px;">Ph 2</div>
+        <div style="flex:1;"><div style="font-size:13px;font-weight:700;margin-bottom:2px;">72-Hr Prototype Sprint &mdash; Week 4&ndash;5</div><div style="font-size:11px;color:var(--m);font-family:'DM Mono',monospace;">Online. Top 300 teams build prototypes.</div></div>
+        <div style="font-family:'DM Mono',monospace;font-size:11px;color:#4af7c4;white-space:nowrap;">300 Teams &darr;</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;background:rgba(74,247,196,.02);border:1px solid rgba(74,247,196,.08);border-radius:12px;padding:14px 18px;">
+        <div style="font-family:'DM Mono',monospace;font-size:10px;color:#4af7c4;letter-spacing:1px;min-width:62px;">Ph 3</div>
+        <div style="flex:1;"><div style="font-size:13px;font-weight:700;margin-bottom:2px;">MVP Sprint &mdash; Week 6</div><div style="font-size:11px;color:var(--m);font-family:'DM Mono',monospace;">Online. Top 50 build full MVPs.</div></div>
+        <div style="font-family:'DM Mono',monospace;font-size:11px;color:#4af7c4;white-space:nowrap;">50 Teams &darr;</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;background:rgba(92,78,232,.12);border:2px solid rgba(92,78,232,.45);border-radius:12px;padding:14px 18px;">
+        <div style="font-family:'DM Mono',monospace;font-size:10px;color:#a89fff;letter-spacing:1px;min-width:62px;">Ph 4 &#9733;</div>
+        <div style="flex:1;"><div style="font-size:13px;font-weight:700;margin-bottom:2px;">Grand Finale &mdash; Week 7&ndash;8 &bull; VIT Bhopal</div><div style="font-size:11px;color:#a89fff;font-family:'DM Mono',monospace;">OFFLINE &bull; Top 10 pitch live &bull; Max 60 on campus</div></div>
+        <div style="font-family:'DM Mono',monospace;font-size:11px;color:#a89fff;white-space:nowrap;">10 Teams &darr;</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+<!-- S3: BUDGET -->
+<div class="cs" id="cs3">
+  <div class="gp">
+    <div class="ch"><span class="cn">03</span><span class="ct td">BUDGET</span></div>
+    <div class="ctitle">The Money &mdash; Honest Numbers</div>
+    <div class="div"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0;">
+      <div style="background:rgba(200,255,0,.05);border:1px solid rgba(200,255,0,.2);border-radius:12px;padding:18px 20px;text-align:center;">
+        <div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--m);letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;">Revenue Target</div>
+        <div style="font-size:28px;font-weight:800;color:#c8ff00;font-family:'DM Mono',monospace;">₹5,60,000</div>
+      </div>
+      <div style="background:rgba(255,107,107,.05);border:1px solid rgba(255,107,107,.2);border-radius:12px;padding:18px 20px;text-align:center;">
+        <div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--m);letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;">Total Expenditure</div>
+        <div style="font-size:28px;font-weight:800;color:#ff6b6b;font-family:'DM Mono',monospace;">₹2,80,500</div>
+      </div>
+    </div>
+    <div style="margin:10px 0 14px;background:rgba(74,247,196,.04);border:1px solid rgba(74,247,196,.15);border-radius:10px;padding:12px 18px;font-family:'DM Mono',monospace;font-size:11px;color:#4af7c4;">Worst-case surplus &mdash; even at 400 registrations &mdash; <strong style="color:#c8ff00;">₹1,49,500</strong></div>
+    <div style="font-family:'DM Mono',monospace;font-size:10px;color:var(--m);letter-spacing:1px;margin-bottom:8px;text-transform:uppercase;">Revenue Sources</div>
+    <div class="chips" style="margin-bottom:14px;">
+      <div class="chip"><span class="dp dg"></span>Registration Fees &mdash; ₹80K conservative</div>
+      <div class="chip"><span class="dp dy"></span>Sponsors</div>
+      <div class="chip"><span class="dp dv"></span>Free Tools &amp; Grants</div>
+    </div>
+    <div style="background:rgba(92,78,232,.12);border:1.5px solid rgba(92,78,232,.5);border-radius:12px;padding:16px 20px;text-align:center;">
+      <div style="font-family:'DM Mono',monospace;font-size:10px;color:#a89fff;letter-spacing:2px;text-transform:uppercase;margin-bottom:6px;">Hard Rule</div>
+      <div style="font-size:14px;font-weight:700;color:#fff;line-height:1.55;">&ldquo;Prize pool announced only after<br>₹2,00,000 in confirmed sponsorship.&rdquo;</div>
+    </div>
+  </div>
+</div>
+
+<!-- S4: SPONSORS -->
+<div class="cs" id="cs4">
+
+  <div class="gp">
+    <div class="ch"><span class="cn">04</span><span class="ct ta">SPONSORS</span></div>
+    <div class="ctitle">45 Companies — PAT Cell Strategy</div>
+    <div class="div"></div>
+    <div style="margin:12px 0 16px;background:rgba(200,255,0,.04);border:1px solid rgba(200,255,0,.15);border-radius:10px;padding:12px 18px;font-family:'DM Mono',monospace;font-size:11px;color:#c8ff00;">Warm introductions via VIT Bhopal PAT Cell — not cold emails.</div>
+    <div class="stier"><div class="slbl">Title Sponsor — ₹2,00,000</div><div class="chips"><div class="chip"><span class="dp dr"></span>TCS</div><div class="chip"><span class="dp dr"></span>Wipro</div><div class="chip"><span class="dp dr"></span>Cognizant</div><div class="chip"><span class="dp dr"></span>Infosys</div><div class="chip"><span class="dp dr"></span>Microsoft</div></div></div>
+    <div class="stier"><div class="slbl">Gold — ₹75,000 &nbsp;·&nbsp; Silver — ₹40,000 &nbsp;·&nbsp; Associate — ₹20,000</div><div class="chips"><div class="chip"><span class="dp do"></span>Logo Placement</div><div class="chip"><span class="dp do"></span>Keynote Slot</div><div class="chip"><span class="dp do"></span>Resume Access</div><div class="chip"><span class="dp do"></span>Social Posts</div></div></div>
+    <div style="margin-top:14px;background:rgba(92,78,232,.08);border:1px solid rgba(92,78,232,.25);border-radius:10px;padding:12px 18px;font-family:'DM Mono',monospace;font-size:12px;color:#a89fff;text-align:center;"><strong style="font-size:20px;color:#c8ff00;">45</strong> companies on our outreach list. We need <strong>3–4 to say yes.</strong></div>
+  </div>
+</div>
+
+<!-- S5: FREE TOOLS -->
+<div class="cs" id="cs5">
+  <div class="gp">
+    <div class="ch"><span class="cn">05</span><span class="ct ta">FREE TOOLS</span></div>
+    <div class="ctitle">Week 1 Costs Nothing</div>
+    <div class="div"></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin:12px 0;">
+      <div class="sb" style="text-align:left;padding:14px 16px;"><div style="font-size:12px;font-weight:700;margin-bottom:4px;">HackerEarth</div><div class="sl">MCQ platform hosting</div><div style="font-family:'DM Mono',monospace;font-size:11px;color:#c8ff00;margin-top:6px;">₹0</div></div>
+      <div class="sb" style="text-align:left;padding:14px 16px;"><div style="font-size:12px;font-weight:700;margin-bottom:4px;">Devfolio / Unstop</div><div class="sl">Registration platform</div><div style="font-family:'DM Mono',monospace;font-size:11px;color:#c8ff00;margin-top:6px;">₹0</div></div>
+      <div class="sb" style="text-align:left;padding:14px 16px;"><div style="font-size:12px;font-weight:700;margin-bottom:4px;">GitHub</div><div class="sl">Code hosting</div><div style="font-family:'DM Mono',monospace;font-size:11px;color:#c8ff00;margin-top:6px;">₹0</div></div>
+      <div class="sb" style="text-align:left;padding:14px 16px;"><div style="font-size:12px;font-weight:700;margin-bottom:4px;">JetBrains</div><div class="sl">IDE licenses (3–5 days)</div><div style="font-family:'DM Mono',monospace;font-size:11px;color:#c8ff00;margin-top:6px;">₹0</div></div>
+      <div class="sb" style="text-align:left;padding:14px 16px;"><div style="font-size:12px;font-weight:700;margin-bottom:4px;">Notion &amp; Figma</div><div class="sl">Collab &amp; design</div><div style="font-family:'DM Mono',monospace;font-size:11px;color:#c8ff00;margin-top:6px;">₹0</div></div>
+      <div class="sb" style="text-align:left;padding:14px 16px;"><div style="font-size:12px;font-weight:700;margin-bottom:4px;">Kaggle</div><div class="sl">Dataset &amp; competition</div><div style="font-family:'DM Mono',monospace;font-size:11px;color:#c8ff00;margin-top:6px;">₹0</div></div>
+      <div class="sb" style="text-align:left;padding:14px 16px;"><div style="font-size:12px;font-weight:700;margin-bottom:4px;">AWS via Devfolio</div><div class="sl">Cloud credits grant</div><div style="font-family:'DM Mono',monospace;font-size:11px;color:#c8ff00;margin-top:6px;">₹0</div></div>
+      <div class="sb" style="text-align:left;padding:14px 16px;"><div style="font-size:12px;font-weight:700;margin-bottom:4px;">Google Cloud</div><div class="sl">Education credits</div><div style="font-family:'DM Mono',monospace;font-size:11px;color:#c8ff00;margin-top:6px;">₹0</div></div>
+    </div>
+    <div class="tip"><span class="ti">💡</span><div class="tt"><strong>THE POINT:</strong> Most of the infrastructure is already free. This answers "how will a 2-month-old club afford this?" visually, without arguing.</div></div>
+  </div>
+</div>
+
+<!-- S6: OUR TEAM -->
+<div class="cs" id="cs6">
+  <div class="gp">
+    <div class="ch"><span class="cn">06</span><span class="ct tc">OUR TEAM</span></div>
+    <div class="ctitle">4 Roles — Confirmed Today</div>
+    <div class="div"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0;">
+      <div style="background:rgba(255,107,107,.05);border:1px solid rgba(255,107,107,.2);border-radius:12px;padding:18px 20px;">
+        <div style="font-family:'DM Mono',monospace;font-size:9px;color:#ff6b6b;letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;">Role 01</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:4px;">Sponsor Outreach</div>
+        <div style="font-size:11px;color:var(--m);font-family:'DM Mono',monospace;">Owns PAT Cell relationship &amp; company follow-ups</div>
+      </div>
+      <div style="background:rgba(74,247,196,.05);border:1px solid rgba(74,247,196,.2);border-radius:12px;padding:18px 20px;">
+        <div style="font-family:'DM Mono',monospace;font-size:9px;color:#4af7c4;letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;">Role 02</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:4px;">Social Media &amp; Registrations</div>
+        <div style="font-size:11px;color:var(--m);font-family:'DM Mono',monospace;">Drives signups, posts, outreach content</div>
+      </div>
+      <div style="background:rgba(200,255,0,.05);border:1px solid rgba(200,255,0,.2);border-radius:12px;padding:18px 20px;">
+        <div style="font-family:'DM Mono',monospace;font-size:9px;color:#c8ff00;letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;">Role 03</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:4px;">Platform &amp; Participant Comms</div>
+        <div style="font-size:11px;color:var(--m);font-family:'DM Mono',monospace;">Owns HackerEarth, Devfolio, email flow</div>
+      </div>
+      <div style="background:rgba(92,78,232,.08);border:1px solid rgba(92,78,232,.3);border-radius:12px;padding:18px 20px;">
+        <div style="font-family:'DM Mono',monospace;font-size:9px;color:#a89fff;letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;">Role 04</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:4px;">Overall Coordination</div>
+        <div style="font-size:11px;color:var(--m);font-family:'DM Mono',monospace;">Owns execution timeline &amp; all decisions</div>
+      </div>
+    </div>
+    <div style="margin-top:12px;font-family:'DM Mono',monospace;font-size:11px;color:var(--m);line-height:1.75;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:12px 16px;">15–20 volunteers needed for Grand Finale weekend only. &nbsp;Recruited from VIT Bhopal community 3 weeks before.</div>
+  </div>
+</div>
+
+<!-- S7: TIMELINE -->
+<div class="cs" id="cs7">
+  <div class="gp">
+    <div class="ch"><span class="cn">07</span><span class="ct td">TIMELINE</span></div>
+    <div class="ctitle">10 Weeks — Week by Week</div>
+    <div class="div"></div>
+    <div style="display:flex;flex-direction:column;gap:7px;margin:10px 0;">
+      <div style="display:flex;gap:10px;align-items:center;"><div style="font-family:'DM Mono',monospace;font-size:10px;color:#c8ff00;min-width:52px;">Wk 1–2</div><div style="background:rgba(200,255,0,.08);border:1px solid rgba(200,255,0,.2);border-radius:8px;padding:8px 14px;flex:1;font-size:11px;">Free setup: Devfolio, JetBrains, HackerEarth, GitHub Edu, PAT Cell, Notion, Figma, Kaggle</div><div style="font-family:'DM Mono',monospace;font-size:9px;color:#c8ff00;white-space:nowrap;">FREE</div></div>
+      <div style="display:flex;gap:10px;align-items:center;"><div style="font-family:'DM Mono',monospace;font-size:10px;color:#4af7c4;min-width:52px;">Wk 3–4</div><div style="background:rgba(74,247,196,.06);border:1px solid rgba(74,247,196,.15);border-radius:8px;padding:8px 14px;flex:1;font-size:11px;">MCQ opens. Registrations flow in. <strong>Know if event has traction before spending on logistics.</strong></div><div style="font-family:'DM Mono',monospace;font-size:9px;color:#4af7c4;white-space:nowrap;">ONLINE</div></div>
+      <div style="display:flex;gap:10px;align-items:center;"><div style="font-family:'DM Mono',monospace;font-size:10px;color:#4af7c4;min-width:52px;">Wk 5–6</div><div style="background:rgba(74,247,196,.04);border:1px solid rgba(74,247,196,.1);border-radius:8px;padding:8px 14px;flex:1;font-size:11px;">Idea submissions + shortlist. Prototype sprint. Sponsors confirmed.</div><div style="font-family:'DM Mono',monospace;font-size:9px;color:#4af7c4;white-space:nowrap;">ONLINE</div></div>
+      <div style="display:flex;gap:10px;align-items:center;"><div style="font-family:'DM Mono',monospace;font-size:10px;color:#a89fff;min-width:52px;">Wk 7</div><div style="background:rgba(92,78,232,.06);border:1px solid rgba(92,78,232,.2);border-radius:8px;padding:8px 14px;flex:1;font-size:11px;">MVP sprint. Top 10 selected. Offline logistics locked in.</div><div style="font-family:'DM Mono',monospace;font-size:9px;color:#a89fff;white-space:nowrap;">PREP</div></div>
+      <div style="display:flex;gap:10px;align-items:center;"><div style="font-family:'DM Mono',monospace;font-size:10px;color:#a89fff;min-width:52px;">Wk 8–10</div><div style="background:rgba(92,78,232,.10);border:1.5px solid rgba(92,78,232,.35);border-radius:8px;padding:8px 14px;flex:1;font-size:11px;">Grand Finale — VIT Bhopal. 2-day event. Top 10 pitch live. Awards.</div><div style="font-family:'DM Mono',monospace;font-size:9px;color:#a89fff;white-space:nowrap;">OFFLINE</div></div>
+    </div>
+    <div style="margin-top:12px;background:rgba(200,255,0,.04);border:1px solid rgba(200,255,0,.18);border-radius:10px;padding:12px 18px;font-family:'DM Mono',monospace;font-size:11px;color:#c8ff00;line-height:1.7;">By end of Week 4, we will know if this event has real traction &mdash; <strong>before spending a single rupee on logistics.</strong></div>
+  </div>
+</div>
+
+<!-- S8: THE ASK -->
+<div class="cs" id="cs8">
+  <div class="gp">
+    <div class="ch"><span class="cn">08</span><span class="ct tcl">THE ASK</span></div>
+    <div class="ctitle">Week 1 — 10 Free Actions</div>
+    <div class="div"></div>
+    <p class="st" style="font-size:15px;margin-bottom:18px;">&ldquo;I&rsquo;m not asking you to believe in the whole plan. I&rsquo;m asking you to let us run <strong>Week 1.</strong>&rdquo;</p>
+    <div class="wk">
+      <div class="wk-t">✅ Week 1 Action List — Every action free. Every action &lt;30 minutes.</div>
+      <ul class="chk">
+        <li>Apply to Devfolio + AWS Grant at devfolio.co (20 mins)</li>
+        <li>Fill JetBrains sponsorship form (3–5 days approval)</li>
+        <li>Email HackerEarth for free MCQ platform hosting</li>
+        <li>Walk into PAT Cell — get contacts for TCS, Wipro, Cognizant</li>
+        <li>Find Microsoft MLSA on LinkedIn for Azure credits</li>
+        <li>Email VIT Alumni Network for warm sponsor introductions</li>
+        <li>Apply for Notion and Figma education licences</li>
+        <li>Set up Kaggle In-Class Competition for Phase 1B</li>
+        <li>Apply at GitHub Education for campus event support</li>
+        <li>Create event page on Devfolio or Unstop (free)</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- SCROLL SPACER -->
+<div style="height:800vh;"></div>
+
+<script>
+// ======= LOADER =======
+const msgs=['Building 3D environment...','Generating corridor geometry...','Placing 8,000 particles...','Calibrating DNA helix...','Activating scene lighting...','Anti-gravity field online...'];
+let pct=0;const ldFill=document.getElementById('ld-fill'),ldNum=document.getElementById('ld-num'),ldMsg=document.getElementById('ld-msg');
+function tickLoader(){pct=Math.min(100,pct+(Math.random()*3.5+0.8));ldFill.style.width=pct+'%';ldNum.textContent=Math.floor(pct);ldMsg.textContent=msgs[Math.floor(pct/17)]||msgs[5];if(pct<100)requestAnimationFrame(tickLoader);else setTimeout(()=>document.getElementById('loader').classList.add('gone'),800);}
+requestAnimationFrame(tickLoader);
+
+// ======= CURSOR (spring-based) =======
+const CX=document.getElementById('cx'),CR=document.getElementById('cr');
+let cxX=0,cxY=0,crX=0,crY=0,cxVx=0,cxVy=0,crVx=0,crVy=0;
+const mouse={x:innerWidth/2,y:innerHeight/2};
+document.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;});
+document.addEventListener('mousedown',()=>document.body.classList.add('clk'));
+document.addEventListener('mouseup',()=>document.body.classList.remove('clk'));
+document.querySelectorAll('.chip,.sb,.mbtn,.obj').forEach(el=>{
+  el.addEventListener('mouseenter',()=>document.body.classList.add('hov'));
+  el.addEventListener('mouseleave',()=>document.body.classList.remove('hov'));
+});
+
+// ======= THREE.JS — PROVEN SETUP =======
+const canvas=document.getElementById('three-canvas');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.2;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x020305);
+scene.fog=new THREE.FogExp2(0x020305,0.006);
+
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,450);
+camera.position.set(0,3.5,4);
+
+// ---- FLOOR ----
+const floorG=new THREE.PlaneGeometry(40,720);floorG.rotateX(-Math.PI/2);
+const floor=new THREE.Mesh(floorG,new THREE.MeshPhongMaterial({color:0x04060f,shininess:30,specular:0x222244}));
+scene.add(floor);
+const grid=new THREE.GridHelper(720,220,0x111538,0x090c1e);grid.position.y=0.01;scene.add(grid);
+
+// ---- WALLS ----
+const wallM=new THREE.MeshPhongMaterial({color:0x050810,shininess:8,specular:0x111133,side:THREE.FrontSide});
+function makeWall(x,ry){const w=new THREE.Mesh(new THREE.PlaneGeometry(720,28),wallM);w.position.set(x,7,-356);w.rotation.y=ry;scene.add(w);}
+makeWall(-16,Math.PI/2);makeWall(16,-Math.PI/2);
+const ceilM=new THREE.MeshPhongMaterial({color:0x030410});
+const ceilG=new THREE.PlaneGeometry(9,720);ceilG.rotateX(Math.PI/2);
+const ceil=new THREE.Mesh(ceilG,ceilM);ceil.position.set(0,20,-356);scene.add(ceil);
+
+// ---- STATIONS ----
+const NS=10,DEPTH=90;
+const STCOLS=[0xc8ff00,0x5c4ee8,0x4af7c4,0x5c4ee8,0xc8ff00,0x4af7c4,0xff6b6b,0xc8ff00,0x5c4ee8,0x4af7c4];
+const orbs=[],frameMeshes=[];
+for(let i=0;i<NS;i++){
+  const z=-i*DEPTH,col=STCOLS[i],C=new THREE.Color(col);
+  // Main station light
+  const sl=new THREE.PointLight(col,i===0?180:130,120);sl.position.set(0,16,z);scene.add(sl);
+  // Floor fill light
+  const fl=new THREE.PointLight(col,50,60);fl.position.set(0,0.5,z);scene.add(fl);
+  // Floor accent line
+  const lp=[new THREE.Vector3(-16,0.02,z),new THREE.Vector3(16,0.02,z)];
+  scene.add(Object.assign(new THREE.Line(new THREE.BufferGeometry().setFromPoints(lp),new THREE.LineBasicMaterial({color:col,transparent:true,opacity:0.35})),{}));
+
+  if(i>0){
+    // Large glowing frame on left wall (using EdgesGeometry for cleaner look)
+    const fGeo=new THREE.BoxGeometry(18,10.5,0.15);
+    const fMat=new THREE.MeshPhongMaterial({color:0x0a0c20,emissive:C.clone(),emissiveIntensity:0.5,shininess:80,specular:C.clone()});
+    const frame=new THREE.Mesh(fGeo,fMat);frame.position.set(-14.85,7.5,z);frame.rotation.y=Math.PI/2;scene.add(frame);frameMeshes.push({mesh:frame,mat:fMat});
+    // Wire frame edges for cool AT look
+    const edges=new THREE.EdgesGeometry(new THREE.BoxGeometry(18.4,11,0.05));
+    const wireM=new THREE.LineBasicMaterial({color:col,transparent:true,opacity:0.5});
+    const edgeMesh=new THREE.LineSegments(edges,wireM);edgeMesh.position.set(-14.8,7.5,z);edgeMesh.rotation.y=Math.PI/2;scene.add(edgeMesh);
+    // Small frame right wall
+    const sfGeo=new THREE.BoxGeometry(7,4.5,0.1);
+    const sf=new THREE.Mesh(sfGeo,new THREE.MeshPhongMaterial({color:0x06080f,emissive:C.clone(),emissiveIntensity:0.3}));
+    sf.position.set(14.88,7.5,z);sf.rotation.y=-Math.PI/2;scene.add(sf);
+    // Wireframe icosahedron orb
+    const orbGeo=new THREE.IcosahedronGeometry(2.4,1);
+    const orbM=new THREE.MeshBasicMaterial({color:col,wireframe:true,transparent:true,opacity:0.22});
+    const orb=new THREE.Mesh(orbGeo,orbM);orb.position.set(10,7.5,z);scene.add(orb);orbs.push(orb);
+    // Pillar accents
+    [-15.5,15.5].forEach(x=>{
+      const pM=new THREE.MeshPhongMaterial({color:0x05070f,emissive:C.clone(),emissiveIntensity:0.12});
+      const pillar=new THREE.Mesh(new THREE.BoxGeometry(0.35,22,0.35),pM);pillar.position.set(x,0,z);scene.add(pillar);
+    });
+    // Station number plate (canvas texture)
+    const nc=document.createElement('canvas');nc.width=128;nc.height=128;
+    const ctx=nc.getContext('2d');ctx.font='bold 80px monospace';ctx.fillStyle='#'+C.getHexString();ctx.textAlign='center';ctx.fillText('0'+i,64,95);
+    const nt=new THREE.CanvasTexture(nc);
+    const numMesh=new THREE.Mesh(new THREE.PlaneGeometry(3.5,3.5),new THREE.MeshBasicMaterial({map:nt,transparent:true,side:THREE.DoubleSide}));
+    numMesh.position.set(-14.6,7.5,z);numMesh.rotation.y=Math.PI/2;scene.add(numMesh);
+  }
+
+  // DNA HELIX to next station
+  if(i<NS-1){
+    const nexZ=-(i+1)*DEPTH,steps=100,pts1=[],pts2=[];
+    for(let s=0;s<=steps;s++){const t=s/steps,zp=z+(nexZ-z)*t,a=t*Math.PI*4.5;
+      pts1.push(new THREE.Vector3(Math.cos(a)*2.8,3.8+Math.sin(a*0.5)*0.7,zp));
+      pts2.push(new THREE.Vector3(Math.cos(a+Math.PI)*2.8,3.8+Math.sin(a*0.5+Math.PI)*0.7,zp));}
+    const lm=new THREE.LineBasicMaterial({color:col,transparent:true,opacity:0.35});
+    const lm2=new THREE.LineBasicMaterial({color:STCOLS[i+1]||col,transparent:true,opacity:0.35});
+    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts1),lm));
+    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts2),lm2));
+    for(let s=0;s<=20;s++){const t=s/20,zp=z+(nexZ-z)*t,a=t*Math.PI*4.5;
+      const cpts=[new THREE.Vector3(Math.cos(a)*2.8,3.8,zp),new THREE.Vector3(Math.cos(a+Math.PI)*2.8,3.8,zp)];
+      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(cpts),new THREE.LineBasicMaterial({color:0xc8ff00,transparent:true,opacity:0.1})));}
+  }
+}
+
+// ---- PARTICLES (standard PointsMaterial — proven to work) ----
+const PC=8000;const pPos=new Float32Array(PC*3),pCol=new Float32Array(PC*3),pSpd=new Float32Array(PC);
+const palC=[new THREE.Color(0x5c4ee8),new THREE.Color(0xc8ff00),new THREE.Color(0x4af7c4),new THREE.Color(0x08091e)];
+for(let i=0;i<PC;i++){
+  pPos[i*3]=(Math.random()-.5)*34;pPos[i*3+1]=Math.random()*20;pPos[i*3+2]=-Math.random()*NS*DEPTH;
+  pSpd[i]=0.0005+Math.random()*0.0025;
+  const c=palC[Math.floor(Math.random()*palC.length)];
+  pCol[i*3]=c.r;pCol[i*3+1]=c.g;pCol[i*3+2]=c.b;}
+const pGeo=new THREE.BufferGeometry();
+pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));
+pGeo.setAttribute('color',new THREE.BufferAttribute(pCol,3));
+const pMat=new THREE.PointsMaterial({size:0.08,vertexColors:true,transparent:true,opacity:0.7,depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:true});
+scene.add(new THREE.Points(pGeo,pMat));
+
+// ---- LIGHTS ----
+scene.add(new THREE.AmbientLight(0x151836,5));
+scene.add(new THREE.HemisphereLight(0x0e1030,0x000000,2.5));
+
+// ---- SCROLL & CAMERA ----
+let scrollProg=0,targetZ=4,camZ=4,mx=0.5,my=0.5,lastSY=0,scrollSpeed=0,curSec=0;
+function updateUI(){
+  const prog=scrollProg*(NS-1);curSec=Math.min(9,Math.round(prog));
+  document.getElementById('hbl-st').textContent=curSec;
+  document.getElementById('secdisp').textContent=curSec;
+  document.getElementById('rp').style.transform='scaleX('+scrollProg+')';
+  document.querySelectorAll('.cs').forEach((el,i)=>{
+    const d=prog-i,a=Math.abs(d),op=Math.max(0,1-a*1.85),ty=d*-55,sc=0.9+op*0.1;
+    el.style.opacity=op;el.style.transform='translate(-50%,-50%) translateY('+ty+'px) scale('+sc+')';el.style.pointerEvents=op>0.45?'all':'none';});
+}
+window.addEventListener('scroll',()=>{
+  const ms=document.body.scrollHeight-innerHeight;
+  if(ms>0){scrollProg=Math.min(1,scrollY/ms);scrollSpeed=Math.abs(scrollY-lastSY)/innerHeight*8;}
+  lastSY=scrollY;targetZ=4-scrollProg*(NS-1)*DEPTH*0.96;updateUI();
+},{passive:true});
+document.addEventListener('mousemove',e=>{mx=e.clientX/innerWidth;my=e.clientY/innerHeight;});
+document.addEventListener('keydown',e=>{
+  const s=innerHeight*0.85;
+  if(e.key==='ArrowDown'||e.key==='s'||e.key==='S')window.scrollBy({top:s,behavior:'smooth'});
+  if(e.key==='ArrowUp'||e.key==='w'||e.key==='W')window.scrollBy({top:-s,behavior:'smooth'});
+});
+
+// ---- CLICK SHOCKWAVE ----
+document.addEventListener('click',e=>{const d=document.createElement('div');d.className='sw';d.style.cssText='left:'+e.clientX+'px;top:'+e.clientY+'px;';document.body.appendChild(d);setTimeout(()=>d.remove(),1000);});
+
+// ---- MAGNETIC BUTTON ----
+const mb=document.getElementById('mbtn');if(mb){let bx=0,by=0,bvx=0,bvy=0;
+  mb.addEventListener('mousemove',e=>{const r=mb.getBoundingClientRect();const dx=(e.clientX-r.left-r.width/2)*0.3,dy=(e.clientY-r.top-r.height/2)*0.3;bvx=(bvx+(dx-bx)*0.12)*0.72;bx+=bvx;bvy=(bvy+(dy-by)*0.12)*0.72;by+=bvy;mb.style.transform='translate('+bx+'px,'+by+'px)';});
+  mb.addEventListener('mouseleave',()=>{bx=0;by=0;bvx=0;bvy=0;mb.style.transform='';});}
+
+// ---- ANIMATE ----
+const clock=new THREE.Clock();let sdecay=0;
+function animate(){
+  requestAnimationFrame(animate);const t=clock.getElapsedTime();
+  // Cursor spring
+  cxVx=(cxVx+(mouse.x-cxX)*0.16)*0.72;cxX+=cxVx;
+  cxVy=(cxVy+(mouse.y-cxY)*0.16)*0.72;cxY+=cxVy;
+  crVx=(crVx+(mouse.x-crX)*0.07)*0.78;crX+=crVx;
+  crVy=(crVy+(mouse.y-crY)*0.07)*0.78;crY+=crVy;
+  CX.style.left=cxX+'px';CX.style.top=cxY+'px';
+  CR.style.left=crX+'px';CR.style.top=crY+'px';
+  // Camera
+  camZ+=(targetZ-camZ)*0.055;
+  const tCX=(mx-0.5)*3,tCY=3.5+(my-0.5)*-2;
+  camera.position.x+=(tCX-camera.position.x)*0.04;
+  camera.position.y+=(tCY-camera.position.y)*0.04;
+  camera.position.z=camZ;
+  camera.lookAt(camera.position.x*0.25,camera.position.y*0.6+1.5,camera.position.z-26);
+  // HUD cam Z
+  if(Math.floor(t*5)%3===0)document.getElementById('hbl-z').textContent=camZ.toFixed(1);
+  // Orbs rotate
+  orbs.forEach((o,i)=>{o.rotation.x=t*0.12+i*0.4;o.rotation.y=t*0.18+i*0.2;});
+  // Frame pulse
+  sdecay=sdecay*0.9+scrollSpeed*0.1;scrollSpeed*=0.8;
+  frameMeshes.forEach(({mat},i)=>{mat.emissiveIntensity=0.4+Math.sin(t*1.2+i*0.7)*0.2;});
+  // Particles drift
+  const pa=pGeo.attributes.position.array;
+  for(let i=0;i<PC;i++){pa[i*3+1]+=pSpd[i];if(pa[i*3+1]>20)pa[i*3+1]=0;}
+  pGeo.attributes.position.needsUpdate=true;
+  renderer.render(scene,camera);
+}
+window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
+animate();updateUI();
+</script>
+</body></html>
